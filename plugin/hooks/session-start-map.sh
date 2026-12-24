@@ -29,6 +29,9 @@ folder="$(printf '%s\n' "$told" | sed -n 3p)"
 cache_dir="${maps:-$cache_dir}"
 project="${bound:-${CLAUDE_PLUGIN_OPTION_PROJECT:-}}"
 cache="$cache_dir/map-$(printf '%s' "${project:-default}" | tr / +).txt"  # as map_file in capture.py
+# Kept apart, as elsewhere_file in capture.py: the server's word that this very folder is bound to another project of that name.
+# The project's other folders go on by its map.
+elsewhere="${folder:+${cache%.txt}@${folder:0:100}.txt}"
 
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
@@ -54,6 +57,9 @@ if [ -n "$token" ]; then
   if [ "$code" = "200" ] && head -n 1 "$tmp" | grep -q '^# แผนที่ Crystix'; then
     # The news line, the catch-up line and the setup line are acted on once (spec X38 B, A; X40 C3): the cache, shown
     # again when a fetch fails, keeps the map without them, so an offline session does not ask the setup again.
+    if [ -n "$elsewhere" ]; then
+      if grep -qx 'folder: elsewhere' "$tmp"; then cache="$elsewhere"; else rm -f "$elsewhere"; fi
+    fi
     mkdir -p "$cache_dir" && grep -v -e '^มีอะไรใหม่ (' -e '^ตั้งแต่ครั้งก่อน:' -e '^ตั้งค่า:' "$tmp" > "$cache" 2>/dev/null
     cat "$tmp"
     exit 0
@@ -70,6 +76,7 @@ if [ -z "$token" ] && [ "$auth" != 3 ]; then
   echo "This computer is not logged in to Crystix, so the map and the Crystix tools are not available. Tell the user to type /crystix:login (it opens the browser once), then /mcp and reconnect crystix. In Thai, say: \"เครื่องนี้ยังไม่ได้เข้าสู่ระบบ Crystix พิมพ์ /crystix:login (เปิดเบราว์เซอร์ครั้งเดียว) แล้วพิมพ์ /mcp เพื่อเชื่อมต่อใหม่\" Speak to the user in their own language; in Thai, use the Thai words given here."
 fi
 
+[ -s "$elsewhere" ] && cache="$elsewhere"
 if [ -s "$cache" ]; then
   echo "(Crystix map from the cache of $(date -r "$cache" '+%Y-%m-%d %H:%M'): fetching it failed, so it may be out of date)"
   cat "$cache"

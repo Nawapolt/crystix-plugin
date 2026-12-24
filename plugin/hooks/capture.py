@@ -213,6 +213,12 @@ BOUND_LINE = (
     'know from this conversation, as the skill crystix says under "A folder bound to a project". If nothing '
     'is worth sharing, say nothing.' + GONE + REPLY
 )
+BOUND_ELSEWHERE_LINE = (
+    'This folder\'s .ctxsync.yml names the Crystix project `{project}`, with a folder_id (`{folder_id}`) that is not in it on this '
+    'server: it was bound on another site, or to another project of that name. Nothing is noted here, and nothing can be sent to that '
+    'folder_id: offer no list at the end of the work. To use this folder with a project here, bind it again once the user says so.'
+    + SAY.format('โฟลเดอร์นี้ผูกไว้กับเว็บอื่นหรือโปรเจคอื่น ตอนนี้ไม่มีอะไรถูกจดจากที่นี่ ถ้าจะใช้กับโปรเจคบนเว็บนี้ ให้บอกว่าผูกกับโปรเจคไหน') + REPLY
+)
 PENDING_LINE = (
     'Waiting from earlier sessions: {n} items ({kinds}). Ask the user once, at a natural pause, whether to send '
     'them, then use /crystix:pending.' + SAY.format('มีของค้างจาก session ก่อน {n} ชิ้น จะส่งให้ทีมไหม') + REPLY
@@ -297,7 +303,7 @@ IMPORT_LINE = ('{n} files are being converted and uploaded to the project in the
                'at the next session start, and a file holding a secret is refused. Tell the user briefly.'
                + SAY.format('กำลังแปลงและอัปโหลด {n} ไฟล์อยู่เบื้องหลัง ผลจะบอกตอนเริ่ม session หน้า') + REPLY)
 BIND_REFUSED = {
-    'usage': 'usage: bind <data dir> <folder> (<project slug> [folder_id] | --hub | --none) [--local]',
+    'usage': 'usage: bind <data dir> <folder> (<project slug> [folder_id] | --hub | --none) [--local] [--replace]',
     'home': 'the home folder, or a folder above it, is never bound: ask the user for their work folder',
     'login': 'the server does not take this computer\'s login: tell the user to type /crystix:login, then run this '
              'again; if it is refused after that, the account may no longer be in the organization: ask the project\'s owner',
@@ -307,6 +313,10 @@ BIND_REFUSED = {
     'import': 'no list of files for this folder: run bind first',
     'picks': 'answer with the numbers in the list, or all',
 }
+BIND_REPLACES = ('this folder is already bound to {was}, and this would replace that in .ctxsync.yml: nothing is noted for it from here any '
+                 'more, and another plugin or site that goes by the file stops working in this folder. Nothing was changed. Ask the user '
+                 'whether to replace it; only if they say yes, run this again with --replace at the end.'
+                 + SAY.format('โฟลเดอร์นี้ผูกอยู่แล้ว ถ้าผูกใหม่ ของเดิมจะใช้กับโฟลเดอร์นี้ไม่ได้อีก จะเปลี่ยนไหม') + REPLY)
 BIND_SAME_NAME = ('the user is in more than one team with a project of that name: ask them which, then run this again with one of '
                   'these in place of the slug: {names}')
 HUB_LINE = (
@@ -450,11 +460,15 @@ def talk_home(data_dir, sid):
     return next((d for d in homes(data_dir).values() if sid and d != Path(data_dir) and known(d)), data_dir)
 
 
-def parse(summary, project, dropped=None):
-    """The lines under the last exact heading line: the summary's own analysis may name the heading too."""
-    lines = summary.splitlines()
-    starts = [i for i, l in enumerate(lines) if l.strip() == HEADING]
-    return items(lines[starts[-1] + 1:], project, stop=True, dropped=dropped) if starts else []
+def parse(summary, project, dropped):
+    """What a compact summary lists under its last exact heading line (its own analysis may name the heading too), and whether it
+    answered at all: the heading is asked for even with nothing to list. Without it, or with something under it that is no list,
+    nobody knows what was left out."""
+    lines = [l.strip() for l in summary.splitlines()]
+    starts = [i for i, l in enumerate(lines) if l == HEADING]
+    under = [l for l in lines[starts[-1] + 1:] if l and l != '</summary>'] if starts else []
+    found = items(under, project, stop=True, dropped=dropped)
+    return found, bool(starts) and all(l.startswith('- ') for l in under) and bool(found or dropped or not under)
 
 
 def words(text):
@@ -1405,9 +1419,18 @@ def map_file(data_dir, project):
     return Path(data_dir) / f'map-{project.replace("/", "+")}.txt'
 
 
-def held_off(data_dir, project):
-    """Spec X40 D5: the map says `capture: off` (a viewer or guest): nothing is noted or scanned for this project."""
+def elsewhere_file(data_dir, project, folder_id):
+    """There while the server says this folder is bound to another project of that name (G16). session-start-map.sh writes it by the
+    same rule, beside the map: the project's other folders go on. A hand-written id can be longer than a file name may be."""
+    return map_file(data_dir, f'{project}@{urllib.parse.quote(folder_id, safe="")[:100]}')
+
+
+def held_off(data_dir, project, folder_id=None):
+    """Spec X40 D5: the map says `capture: off` (a viewer or guest): nothing is noted or scanned for this project. Nor for a folder
+    that is not its own."""
     try:
+        if folder_id and elsewhere_file(data_dir, project, folder_id).exists():
+            return True
         return 'capture: off' in map_file(data_dir, project).read_text(encoding='utf-8').splitlines()
     except OSError:
         return False
@@ -2003,7 +2026,11 @@ def session_files(transcript):
 def map_root(data_dir, project):
     """The project's root folder id, from its cached map (the line put_item's folder_id is named on)."""
     f = map_file(data_dir, project)
-    m = re.search(r'^โฟลเดอร์ราก \(.*\): (\S+)$', f.read_text(encoding='utf-8'), re.M) if f.exists() else None
+    return root_in(f.read_text(encoding='utf-8')) if f.exists() else None
+
+
+def root_in(text):
+    m = re.search(r'^โฟลเดอร์ราก \(.*\): (\S+)$', text, re.M)
     return m.group(1) if m else None
 
 
@@ -2165,12 +2192,19 @@ def same_name(answer):
 
 
 def run_bind(data_dir, args):
-    """Spec X40 C2: `bind <data dir> <folder> (<slug> [folder_id] | --hub | --none) [--local]`. Exit 1 with the reason
+    """Spec X40 C2: `bind <data dir> <folder> (<slug> [folder_id] | --hub | --none) [--local] [--replace]`. Exit 1 with the reason
     when it refuses, so the AI says why."""
     def refused(why):
         print(f'crystix bind: {BIND_REFUSED[why]}')
         return 1
-    rest = [a for a in args[1:] if a != '--local']
+    def replaces(to):
+        """Said, when this very folder is bound to something else and the user was not asked yet."""
+        was = setting(str(here))
+        if '--replace' in args or not was or bound_to(was) == to:
+            return False
+        print('crystix bind: ' + BIND_REPLACES.format(was='several projects (a hub)' if was.get('hub') else f'the project `{was["project"]}`'))
+        return True
+    rest = [a for a in args[1:] if a not in ('--local', '--replace')]
     if not args or not rest:
         return refused('usage')
     here, local = Path(args[0]).expanduser().resolve(), '--local' in args
@@ -2182,6 +2216,8 @@ def run_bind(data_dir, args):
         return 0
     queue = {'queue': 'local'} if local else {}
     if rest[0] == '--hub':
+        if replaces('hub'):
+            return 1
         set_bind(here, {'hub': 'true', **queue}, drop=('project', 'folder_id'))
         seen(data_dir, binding(here), here)
         mark_offered(data_dir, here)
@@ -2204,10 +2240,14 @@ def run_bind(data_dir, args):
     # the team's when the user had to say which team.
     m = re.match(r'# แผนที่ Crystix: .+ \(([a-z0-9_-]+)\)$', text.splitlines()[0])
     slug = slug.lower().rpartition('/')[0] + '/' * ('/' in slug) + m.group(1) if m else slug
-    cache_map(map_file(data_dir, slug), text)  # read by held_off and map_root
-    folder_id = rest[1] if len(rest) > 1 else map_root(data_dir, slug)
+    folder_id = rest[1] if len(rest) > 1 else root_in(text)
     if not folder_id:
         return refused('root')
+    if replaces(folder_id):
+        return 1
+    if folder_id == root_in(text):
+        elsewhere_file(data_dir, slug, folder_id).unlink(missing_ok=True)
+    cache_map(map_file(data_dir, slug), text)  # read by held_off and map_root; not before: what holds the folder as it is stays
     was = binding(here) or {}
     set_bind(here, {'project': slug, 'folder_id': folder_id, **queue}, drop=('hub',))
     seen(data_dir, binding(here), here)
@@ -2287,7 +2327,7 @@ def main(cmd, data_dir, session, stdin):
     # means no variable at all, whatever the manifest's default), so only an explicit false turns it off.
     capture = os.environ.get('CLAUDE_PLUGIN_OPTION_CAPTURE', '').strip().lower() != 'false'
     # Spec X40 D5: a project whose map says `capture: off` is held as the option holds it, without saying the option is off.
-    held = bool(bound) and held_off(data_dir, bound['project'])
+    held = bool(bound) and held_off(data_dir, bound['project'], bound['folder_id'])
     # `extract: off` holds the folder as the option holds the computer. Jobs from other folders go on.
     folder, option = bound or hub, capture
     off = OFF_OPTION if not option else OFF_FOLDER if folder and not folder['extract'] else None
@@ -2310,7 +2350,7 @@ def main(cmd, data_dir, session, stdin):
         if not bound or not capture:
             return
         dropped = []
-        found = parse(hook.get('compact_summary') or '', bound['project'], dropped)
+        found, answered = parse(hook.get('compact_summary') or '', bound['project'], dropped)
         transcript, sid = hook.get('transcript_path'), hook.get('session_id')
         if not transcript or not os.path.isfile(transcript) or not plain(sid):
             return  # nothing to gate the items against, so none reach the queue
@@ -2320,7 +2360,7 @@ def main(cmd, data_dir, session, stdin):
             start, read_at = q.offsets.get(sid, [0, 0])
             # What a silence handed over is being read, or was after the last word: the summary was not told what was noted.
             meanwhile = any(read_json(f, {}).get('paused') for f in (Path(talk) / 'todo').glob(f'{sid}-*.json')) or read_at > (last_work(transcript) or (0, read_at))[1]
-            if start != NEVER and (meanwhile or unread_from(transcript, 0, day) or was_skipped(talk, sid)):
+            if start != NEVER and (not answered or meanwhile or unread_from(transcript, 0, day) or was_skipped(talk, sid)):
                 # And it covers all of it: also the days before the folder was bound, and what was not this project's. The
                 # part not read yet is read from the conversation instead.
                 add_job(talk, sid, transcript, {'project': bound['project'], 'folder_id': bound['folder_id'], 'server': server,
@@ -2369,7 +2409,7 @@ def main(cmd, data_dir, session, stdin):
         found = binding(session) if session else None
         if found and not found.get('hub'):
             there = home(here, folder_server(here, found['folder_id']))
-            if not held_off(there, found['project']):
+            if not held_off(there, found['project'], found['folder_id']):
                 scan(there, found)
         sync(data_dir)
 
@@ -2428,7 +2468,8 @@ def main(cmd, data_dir, session, stdin):
             return
         if not bound:
             return
-        print(BOUND_LINE.format(**{k: bound[k] for k in ('project', 'folder_id')}))
+        line = BOUND_ELSEWHERE_LINE if held and elsewhere_file(data_dir, bound['project'], bound['folder_id']).exists() else BOUND_LINE
+        print(line.format(**{k: bound[k] for k in ('project', 'folder_id')}))
         if off and not held:
             print(OFF_LINE.format(**off))
         print_results(data_dir, {bound['project']})

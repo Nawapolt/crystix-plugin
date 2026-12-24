@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "crystix": {
+      "type": "http",
+      "url": "${user_config.url}/mcp",
+      "headersHelper": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" auth header",
+      "headers": { "X-Ctxsync-Plugin": "0.20.0" }
+    }
+  }
+}

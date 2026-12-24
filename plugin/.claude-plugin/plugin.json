@@ -1,0 +1,30 @@
+{
+  "name": "crystix",
+  "version": "0.20.0",
+  "description": "Shared project context for a team's AI sessions: the MCP connection, the project map at session start, and the rules for what to keep and hand off.",
+  "author": { "name": "Nawapol Tanwiboon" },
+  "homepage": "https://next.crystix.app",
+  "repository": "https://github.com/Nawapolt/crystix-plugin",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://next.crystix.app/en/privacy/",
+  "userConfig": {
+    "project": {
+      "type": "string",
+      "title": "Project slug",
+      "description": "Which project's map to show at session start in a folder that is not bound to a project (a bound folder shows its own). Leave empty if you are in one project; if you are in several and leave it empty, the session start lists them to choose from.",
+      "default": ""
+    },
+    "url": {
+      "type": "string",
+      "title": "Server",
+      "description": "The Crystix server. Change it only if you were told to.",
+      "default": "https://next.crystix.app"
+    },
+    "capture": {
+      "type": "boolean",
+      "title": "Quiet capture",
+      "description": "In a folder bound to a project, note what the team should know when a conversation is compacted or ends, or goes on after more than 30 minutes of silence (a small model reads it, on your plan), and the files you make or change. What is noted, and each file's name, size, path (starting with the folder's own name) and fingerprint (a hash), wait in your own queue on the server, seen only by you until you approve them; a file's content stays on this computer until then. `queue: local` in a folder's .ctxsync.yml keeps it all on this computer. Off: none of this happens; sharing on request still works.",
+      "default": true
+    }
+  }
+}

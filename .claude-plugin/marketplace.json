@@ -2,5 +2,5 @@
   "name": "crystix",
   "owner": { "name": "Nawapol Tanwiboon" },
   "description": "Shared project context for a team's AI sessions in Claude Code",
-  "plugins": [{ "name": "crystix", "source": "./plugin", "version": "0.21.0", "description": "Shared project context for a team's AI sessions" }]
+  "plugins": [{ "name": "crystix", "source": "./plugin", "version": "0.21.1", "description": "Shared project context for a team's AI sessions" }]
 }

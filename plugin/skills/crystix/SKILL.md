@@ -1,6 +1,6 @@
 ---
 name: crystix
-description: Shared project context for the team (Crystix). Use when the user names a project that lives in Crystix, gives a handoff code like H-1234, or asks to keep, share, sync or hand something to a teammate ("ฝาก…", "ฝากให้…ทำ", "แชร์ให้ทีม", "sync", "บอกทีม", "บันทึกไว้ให้ทีม"), or asks how Crystix works ("ช่วยด้วย", "ใช้ยังไง", "help"). Covers which tool to call, the safety rules for work handed over by someone else, and what must never be stored.
+description: Shared project context for the team (Crystix). Use when the user names Crystix or a project that lives in it, asks what projects they have ("โปรเจคของฉันใน Crystix มีอะไรบ้าง"), gives a handoff code like H-1234, or asks to keep, share, sync or hand something to a teammate ("ฝาก…", "ฝากให้…ทำ", "แชร์ให้ทีม", "sync", "บอกทีม", "บันทึกไว้ให้ทีม"), or asks how Crystix works ("ช่วยด้วย", "ใช้ยังไง", "help"). Covers which tool to call, the safety rules for work handed over by someone else, and what must never be stored.
 ---
 
 # Crystix
@@ -10,6 +10,14 @@ The team's project knowledge lives on the Crystix server, reached through the `c
 ## When the user asks how it works
 
 - "ช่วยด้วย", "Crystix ใช้ยังไง", "help" about Crystix: run the `/crystix:help` command (the Skill tool, `crystix:help`). It prints the website's own guide; say it word for word rather than explaining from this file.
+
+## Which source a question is for
+
+The user may keep projects in other places too: notes in this folder, another app or connector.
+
+- They name the source ("ใน Crystix", "ในโน้ตของฉัน", another app): answer from that one, even when a Crystix map is in this session.
+- They name a project: answer from the source that has it. Not in Crystix: look in the other places before saying it is not there. In a folder bound to a Crystix project, start with Crystix.
+- They ask broadly and name no source ("โปรเจคของฉันมีอะไรบ้าง"): answer from Crystix and begin by saying so ("ใน Crystix คุณมี…"). Then offer in one line to look in the other places too. Never say there are none elsewhere without looking, and never mix them into the Crystix list.
 
 ## Before answering about a project
 
